@@ -12,6 +12,8 @@ The application now stores all debugging challenges in Supabase instead of local
 
 ### Step 2: Run the Migration
 
+Apply the base migrations in `supabase/migrations/` before running the challenge setup script.
+
 1. Click **New Query** button
 2. Copy the entire contents of `supabase_migration_challenges.sql`
 3. Paste it into the SQL editor
@@ -26,10 +28,11 @@ After running the migration, verify that:
    SELECT * FROM challenges LIMIT 5;
    ```
 
-2. **Data Inserted**: Verify all 20 challenges are present
+2. **Verify the seed data** by checking the first five levels for each language.
    ```sql
-   SELECT language, COUNT(*) as count 
-   FROM challenges 
+   SELECT language, COUNT(*) as count
+   FROM challenges
+   WHERE level BETWEEN 1 AND 5
    GROUP BY language;
    ```
    
@@ -78,17 +81,15 @@ After running the migration, verify that:
 
 ### Troubleshooting
 
-#### Error: "relation already exists"
-If you see this error, the table already exists. You can either:
-- Drop the table first: `DROP TABLE IF EXISTS challenges CASCADE;`
-- Or skip to Step 3 to verify data
+#### Rerunning the challenge setup
+Run the setup script again to install missing policies, the timestamp trigger, and any missing seed challenges. The script preserves existing challenge records. Use Step 3 to verify the catalog.
 
 #### Error: "permission denied"
 Make sure you're logged in as the project owner or have admin privileges.
 
 #### No data showing in app
 1. Check that the migration ran successfully
-2. Verify data exists: `SELECT COUNT(*) FROM challenges;` (should return 20)
+2. Use the query in Step 3 to verify the seed challenges
 3. Check browser console for any errors
 4. Ensure your `.env` file has correct Supabase credentials
 
