@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Create challenges table to store all debugging challenges
 CREATE TABLE IF NOT EXISTS public.challenges (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -22,13 +24,32 @@ CREATE INDEX IF NOT EXISTS idx_challenges_language_level ON public.challenges(la
 -- Enable Row Level Security
 ALTER TABLE public.challenges ENABLE ROW LEVEL SECURITY;
 
--- Create policy to allow everyone to read challenges
-CREATE POLICY "Anyone can read challenges" ON public.challenges
-    FOR SELECT USING (true);
+-- Create the default policies only when they are missing.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'challenges'
+          AND policyname = 'Anyone can read challenges'
+    ) THEN
+        CREATE POLICY "Anyone can read challenges" ON public.challenges
+            FOR SELECT USING (true);
+    END IF;
 
--- Create policy to allow only authenticated users to insert (for admin purposes)
-CREATE POLICY "Authenticated users can insert challenges" ON public.challenges
-    FOR INSERT WITH CHECK (auth.role() = 'authenticated');
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'challenges'
+          AND policyname = 'Authenticated users can insert challenges'
+    ) THEN
+        CREATE POLICY "Authenticated users can insert challenges" ON public.challenges
+            FOR INSERT WITH CHECK (auth.role() = 'authenticated');
+    END IF;
+END;
+$$;
 
 -- Insert Python challenges
 INSERT INTO public.challenges (level, language, title, description, buggy_code, correct_code, error_message, hints, xp_reward, difficulty) VALUES
@@ -101,7 +122,8 @@ result = divide(10, 0)
 print(result)',
 'ZeroDivisionError: division by zero',
 ARRAY['Check if the divisor is zero before dividing', 'Add an if statement to handle b == 0'],
-150, 'medium');
+150, 'medium')
+ON CONFLICT (language, level) DO NOTHING;
 
 -- Insert JavaScript challenges
 INSERT INTO public.challenges (level, language, title, description, buggy_code, correct_code, error_message, hints, xp_reward, difficulty) VALUES
@@ -192,7 +214,8 @@ counter();',
 counter();',
 'Prints 3, 3, 3 instead of 0, 1, 2',
 ARRAY['var has function scope, not block scope', 'Use let instead of var in the for loop'],
-150, 'hard');
+150, 'hard')
+ON CONFLICT (language, level) DO NOTHING;
 
 -- Insert C++ challenges
 INSERT INTO public.challenges (level, language, title, description, buggy_code, correct_code, error_message, hints, xp_reward, difficulty) VALUES
@@ -311,7 +334,8 @@ int main() {
 }',
 'Memory leak detected',
 ARRAY['Dynamically allocated memory must be freed', 'Use delete[] to free the array before return'],
-150, 'hard');
+150, 'hard')
+ON CONFLICT (language, level) DO NOTHING;
 
 -- Insert Java challenges
 INSERT INTO public.challenges (level, language, title, description, buggy_code, correct_code, error_message, hints, xp_reward, difficulty) VALUES
@@ -402,17 +426,23 @@ ARRAY['Array indices go from 0 to length-1', 'Change <= to < in the loop conditi
 }',
 'ClassCastException: String cannot be cast to Integer',
 ARRAY['Cannot cast a String to an Integer', 'Cast to String instead of Integer'],
-150, 'hard');
+150, 'hard')
+ON CONFLICT (language, level) DO NOTHING;
 
--- Create function to update updated_at timestamp
-CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
+-- Use the timestamp function from the base migrations.
+DO $$
 BEGIN
-    NEW.updated_at = timezone('utc'::text, now());
-    RETURN NEW;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_trigger
+        WHERE tgrelid = 'public.challenges'::regclass
+          AND tgname = 'update_challenges_updated_at'
+    ) THEN
+        CREATE TRIGGER update_challenges_updated_at
+            BEFORE UPDATE ON public.challenges
+            FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+    END IF;
 END;
-$$ language 'plpgsql';
+$$;
 
--- Create trigger to automatically update updated_at
-CREATE TRIGGER update_challenges_updated_at BEFORE UPDATE ON public.challenges
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+COMMIT;
